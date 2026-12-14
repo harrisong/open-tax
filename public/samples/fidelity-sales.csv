@@ -1,0 +1,3 @@
+Tax Year,Security Description,Date Acquired,Date Sold,Proceeds,Cost Basis,Basis Reported to IRS,Equity Type,Additional Compensation Basis,Wash Sale Loss Disallowed,Basis Note
+2025,EXAMPLE 120 RSU shares,03/15/2025,06/20/2025,19800.00,0.00,true,rsu,18000.00,0.00,"Fictional example: $18000 vest income included in W-2 box 1 and omitted from reported basis."
+2025,EXAMPLE 50 ESPP shares,02/03/2025,09/18/2025,8750.00,6800.00,false,espp,1200.00,0.00,"Fictional example: $1200 disqualifying-disposition compensation already included in W-2 box 1."
