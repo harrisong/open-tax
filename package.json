@@ -7,12 +7,16 @@
   "scripts": {
     "dev": "concurrently -k -n api,web \"tsx watch server/index.ts\" \"vite --host 127.0.0.1\"",
     "build": "tsc --noEmit && vite build",
+    "build:web": "tsc --noEmit && vite build --mode browser",
+    "preview:web": "vite preview --mode browser --host 127.0.0.1 --port 4400 --strictPort",
     "start": "tsx server/index.ts",
     "test": "vitest run",
     "check": "tsc --noEmit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:browser": "playwright test --config playwright.browser.config.ts"
   },
   "dependencies": {
+    "@noble/hashes": "^2.5.0",
     "express": "^5.1.0",
     "lucide-react": "^0.468.0",
     "papaparse": "^5.5.3",

@@ -4,6 +4,8 @@
 
 The app imports user-supplied mapped CSV/JSON exports. Provider labels help organize provenance; they do not represent OAuth connections or guaranteed support for every native export format. The application never asks for payroll or brokerage passwords.
 
+The public one-click edition runs this workflow entirely inside a browser worker, uses password-encrypted file backups, and works offline. It has no backend or tax-data connections. See [the browser privacy model](PRIVACY.md). The optional loopback Node edition persists JSON on the user's machine.
+
 The real workflow is:
 
 ```text
@@ -116,4 +118,4 @@ For production:
 
 ## Deployment milestone
 
-Before moving beyond a trusted local machine, replace JSON storage with a transactional database, add encrypted documents/tokens, authentication, per-user authorization, backup/restore, retention controls and a durable job queue. These are prerequisites for the chosen deployment architecture, not features implied by the local MVP.
+The browser-only edition is deployed as public static assets; taxpayer data remains on the user's device. A future **server-hosted account or e-filing service** would need a transactional database, encrypted documents/tokens, authentication, per-user authorization, backup/restore, retention controls and a durable job queue. Keep that service explicitly separate from the no-upload browser edition.

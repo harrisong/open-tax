@@ -8,7 +8,26 @@ This is a working **2025 U.S. federal MVP**. File import and calculation workflo
 
 ## Run it
 
-Requires Node.js **22.22+** and npm.
+### One click. No account. No tax-data uploads.
+
+**[Open OpenTax →](https://harrisong.github.io/open-tax/)**
+
+The browser edition runs the same tax engine and generates the same IRS draft PDFs **on your device**, with no backend. Nothing to install. It works on desktop and mobile.
+
+1. Open the link and choose **Explore demo**, or import your own files.
+2. Prepare and review your draft. Files are read locally, never uploaded.
+3. Click **Save encrypted backup** to download a password-protected `.opentax` file.
+4. Next time, click **Open backup** and enter your password. This also works offline once the app says **Offline ready**.
+
+**Your return exists only in the current tab. Closing or reloading clears it.** Save a backup before leaving. Each tab has its own independent session. OpenTax cannot recover a lost backup password. PDF and explicitly labeled JSON exports are unencrypted files; encrypted backups are the normal way to save browser work.
+
+The app caches its public code and blank IRS templates for offline use. Supported browsers can also install it from **Install app** or their app-install / Add to Home Screen menu. No tax records are saved in localStorage, sessionStorage, IndexedDB, or the service-worker cache.
+
+See [the browser privacy model](docs/PRIVACY.md) for the network boundary, encryption details, and verification tests.
+
+### Run from source with a local backend
+
+For developers or users who prefer local JSON autosave: requires Node.js **22.22+** and npm.
 
 ```bash
 npm ci
@@ -50,9 +69,10 @@ The first launch creates an empty personal workspace. Click **Explore demo** to 
 | Federal engine | 2025 ordinary brackets/tax-table rounding, amended standard deduction, gain/loss netting, preferential gains rates |
 | Additional taxes | Additional Medicare Tax, NIIT, multiple-employer excess Social Security credit |
 | Forms | Official 2025 Form 1040, Schedule D, Form 8949, Form 8959, Form 8960, Schedules 2 and 3, as applicable |
-| Review | Explicit per-record review, scope checks, typed human approval, revision/hash enforcement on the server |
+| Review | Explicit per-record review, scope checks, typed human approval, shared revision/hash enforcement in the worker or server |
 | Submission | Idempotent local simulator; live endpoint returns HTTP 501 |
-| Storage | Atomic local JSON persistence, owner-only file permissions, source fingerprints, activity trail, JSON export |
+| Browser edition | One-click static app, in-memory private sessions, offline/PWA support, AES-256-GCM password-encrypted backups |
+| Local backend storage | Atomic local JSON persistence, owner-only file permissions, source fingerprints, activity trail, JSON export |
 | UI | Responsive dashboard, searchable stock sales, readable form lines, embedded PDF viewer |
 
 ## Tax scope
@@ -93,7 +113,7 @@ taxYear,employer,owner,box1,box2,box3,box4,box5,box6
 2025,Example Technology Inc.,taxpayer,214000.00,46800.00,176100.00,10918.20,237500.00,3781.25
 ```
 
-`owner` is `taxpayer` (default) or `spouse`. Descriptive equivalents such as `wages`, `federalWithholding`, `medicareWages`, and `medicareWithholding` also work. See `server/imports.ts` for the complete alias table.
+`owner` is `taxpayer` (default) or `spouse`. Descriptive equivalents such as `wages`, `federalWithholding`, `medicareWages`, and `medicareWithholding` also work. See `shared/imports.ts` for the complete alias table.
 
 ### Stock-sale columns
 
@@ -112,12 +132,13 @@ For covered securities, basis correction is represented as a negative Form 8949 
 
 ## Data and operation
 
-- Default storage: `data/return.json`, excluded from Git. Directory mode `0700`; file mode `0600` on creation. **Data is not encrypted at rest.** Use an encrypted disk if storing real tax records.
+- **Browser edition:** return data is in memory only. Backups use AES-256-GCM and PBKDF2-SHA256 with 600,000 iterations, a fresh 16-byte salt and 12-byte IV per save. Passwords are not retained by the app. Restoring a backup invalidates previous approval and assigns a fresh revision.
+- **Local backend edition:** storage is `data/return.json`, excluded from Git. Directory mode `0700`; file mode `0600` on creation. **The backend JSON file is not encrypted at rest.** Use an encrypted disk if storing real tax records.
 - Override with `OPENTAX_DATA_DIR=/path/to/private/directory`; API port can be set with `PORT=4310`.
 - Run **one API process per data directory**. This is a single-user local application, not a multi-tenant service.
-- No analytics, external fonts, brokerage credentials, or runtime tax-data network requests.
-- Cross-origin mutations and non-loopback Host headers are rejected; mutations require a custom request header. These controls do not replace user authentication for remote deployments.
-- The JSON export includes current records, original normalized import records, source fingerprints, events, and calculated lines. To restore a backup, stop the API and replace `data/return.json` with the export's `taxReturn` object, then restart. The server validates storage and fails visibly on corruption.
+- No analytics, external fonts, or brokerage credentials. The browser build applies `connect-src 'none'` to its document and inlined calculation worker. Its hosting service serves public assets and sees ordinary website request metadata, not the tax records processed by the application.
+- The local backend rejects cross-origin mutations and non-loopback Host headers; mutations require a custom request header. These controls do not replace user authentication for remote deployments.
+- JSON exports include current records, original normalized import records, source fingerprints, events, and calculated lines. For a **backend** restore, stop the API and replace `data/return.json` with the export's `taxReturn` object, then restart. For a **browser** restore, use **Open backup** with an encrypted `.opentax` file. Corrupt files fail visibly without replacing the current return.
 - Approval hashes bind return identity, revision, profile, source documents, records, engine version, and official template fingerprints. Events/approval/receipt metadata are excluded from the hash. All data-edit APIs invalidate approval.
 - A submitted local receipt means only that the simulator ran. Nothing is transmitted or paid.
 
@@ -128,9 +149,22 @@ npm test
 npm run build
 npx playwright install chromium
 npm run test:e2e
+npm run build:web
+npm run test:browser
 ```
 
-Tests include independently transcribed IRS tax-table fixtures, capital-gain netting, RSU basis, Medicare/NIIT/SS calculations, date/rounding boundaries, malformed imports, atomic persistence, stale revisions, approval invalidation, PDF text/field population and pagination, and desktop/mobile browser workflows. Browser tests use their own directory at `/tmp/opencode/opentax-e2e` and port 4399.
+Tests include independently transcribed IRS tax-table fixtures, capital-gain netting, RSU basis, Medicare/NIIT/SS calculations, date/rounding boundaries, malformed imports, atomic persistence, stale revisions, approval invalidation, PDF text/field population and pagination, and desktop/mobile browser workflows. Backend UI tests use their own directory at `/tmp/opencode/opentax-e2e` and port 4399.
+
+The browser-only tests run against **static files, with no API server**, on port 4400. They verify zero HTTP requests during private imports, review, PDF generation and backup encryption; no persisted tax data in browser stores or caches; CSP connection blocking; independent tabs; wrong-password rejection; and offline reload/restore/PDF generation.
+
+### Build and preview the static edition
+
+```bash
+npm run build:web
+npm run preview:web
+```
+
+Open **http://127.0.0.1:4400/open-tax/**. The `dist-web/` directory is deployed by GitHub Actions to GitHub Pages after the shared tests and both browser suites pass. Only public application assets are deployed. The backend `data/` directory is never part of either build.
 
 ## Project layout
 
@@ -138,9 +172,14 @@ Tests include independently transcribed IRS tax-table fixtures, capital-gain net
 src/                 React UI and responsive styles
 shared/schema.ts     Validated data contracts; cents-based monetary inputs
 shared/tax.ts        Pure 2025 federal calculation engine and form lines
-server/imports.ts    CSV/JSON normalization, validation and fingerprints
-server/workflow.ts   Approval, revision and submission boundaries
-server/pdf.ts        Official template mappings and draft PDF generation
+shared/imports.ts    CSV/JSON normalization, validation and fingerprints
+shared/commands.ts   The same validated mutations for browser and backend
+shared/workflow.ts   Approval, revision and submission boundaries
+shared/pdf.ts        Official template mappings and draft PDF generation
+shared/backup.ts     Web Crypto encrypted backup format
+src/browser/        In-memory worker, embedded IRS templates and local RPC
+src/privacy.tsx     Backup/restore and offline/install controls
+build/              Static CSP, manifest and public-asset-only service worker
 server/store.ts      Atomic single-user JSON transactions
 server/app.ts        Local HTTP API
 assets/irs/2025/     Vendored official IRS PDF templates

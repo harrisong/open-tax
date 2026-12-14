@@ -12,4 +12,4 @@ Downloaded from `https://www.irs.gov/pub/irs-prior/` on 2026-12-13. These are IR
 | `f1040s2.pdf` | [f1040s2--2025.pdf](https://www.irs.gov/pub/irs-prior/f1040s2--2025.pdf) | `64d867b683334cfc533993e37ccb0d143449ec29428a78206be2e4de333941e8` |
 | `f1040s3.pdf` | [f1040s3--2025.pdf](https://www.irs.gov/pub/irs-prior/f1040s3--2025.pdf) | `008cfd3fe3ebd0860452069b90fd0a3d53dda6dd8a5d870278370aa899a63f82` |
 
-The server fingerprints the actual template bytes at startup and includes the combined fingerprint in every return approval hash. `server/pdf.ts` maps AcroForm fields, removes XFA, fills and flattens supported lines, and watermarks all pages. Readable companion lines originate in `shared/tax.ts`.
+The backend and browser worker verify the actual template bytes against `shared/templates.ts` at startup. That combined fingerprint is included in every return approval hash. The browser embeds the templates in its worker and never downloads them at runtime. `shared/pdf.ts` maps AcroForm fields, removes XFA, fills and flattens supported lines, and watermarks all pages. Readable companion lines originate in `shared/tax.ts`.
