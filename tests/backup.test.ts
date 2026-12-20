@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { encryptBackup, decryptBackup } from '../shared/backup';
 import { createReturn } from '../shared/demo';
 import { command } from '../shared/commands';
-import { returnHash } from '../shared/workflow';
+import { returnHash, workspace } from '../shared/workflow';
+import { auditedReturn } from './helpers/audited';
 import { digest } from '../shared/hash';
 
 const password = 'a long private test passphrase';
@@ -34,15 +35,22 @@ describe('client-side encrypted backups', () => {
     await expect(encryptBackup(t, 'short')).rejects.toThrow('12');
     await expect(decryptBackup(JSON.stringify(t), password)).rejects.toThrow('Could not unlock');
   });
+  it('backs up all source/review data while omitting the regenerable PDF audit cache', async () => {
+    const t = await auditedReturn();
+    const restored = await decryptBackup(await encryptBackup(t, password), password);
+    const expected = structuredClone(t); delete expected.auditPacket;
+    expect(restored).toEqual(expected);
+    expect(t.auditPacket).toBeDefined(); expect(restored.auditResolutions).toEqual(t.auditResolutions);
+  });
 });
 
 describe('shared browser/server boundaries', () => {
   it('matches the standard SHA-256 test vector', () => {
     expect(digest('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   });
-  it('applies commands without mutating the previous snapshot and invalidates old approval', () => {
-    let t = createReturn(true); t.profile.scopeConfirmed = true; t.sales.forEach((s) => { s.reviewed = true; });
-    t = command(t, '/approve', 'POST', { revision: t.revision, hash: returnHash(t), reviewer: 'Reviewer', confirmed: true });
+  it('applies commands without mutating the previous snapshot and invalidates old approval', async () => {
+    let t = await auditedReturn();
+    t = command(t, '/approve', 'POST', { revision: t.revision, hash: returnHash(t), auditHash: workspace(t).auditReport.hash, reviewer: 'Reviewer', confirmed: true });
     const original = structuredClone(t);
     const edited = command(t, '/profile', 'PUT', { revision: t.revision, profile: { ...t.profile, name: 'Updated Taxpayer' } });
     expect(t).toEqual(original); expect(edited.approval).toBeNull();

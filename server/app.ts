@@ -1,9 +1,10 @@
 import express from 'express';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { command } from '../shared/commands';
 import { importRequestSchema, parseImport } from './imports';
-import { HttpError, workspace } from './workflow';
+import { HttpError, workspace, assertRevision, returnHash } from './workflow';
 import { generatePdf } from './pdf';
 import { Store } from './store';
 
@@ -26,6 +27,25 @@ export function createApp(store: Store) {
   app.use(express.json({ limit: '3mb' }));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok', liveFiling: false, taxYear: 2025 }));
   app.get('/api/return', (_req, res) => res.json(workspace(store.get())));
+  app.post('/api/audit/packet', async (req, res) => {
+    const body = z.object({ revision: z.number().int(), hash: z.string() }).parse(req.body);
+    const t = store.get(); assertRevision(t, body.revision);
+    if (returnHash(t) !== body.hash) throw new HttpError(409, 'The return changed. Reopen the current audit.');
+    const { buildAuditPacket } = await import('../shared/audit/packet');
+    const packet = await buildAuditPacket(t, (name) => readFile(new URL(`../assets/irs/2025/${name}.pdf`, import.meta.url)));
+    const updated = store.update((current) => {
+      assertRevision(current, body.revision);
+      if (returnHash(current) !== body.hash) throw new HttpError(409, 'The return changed during the audit. Run it again.');
+      current.auditPacket = packet.audit;
+    });
+    res.json(workspace(updated));
+  });
+  app.get('/api/audit/:file', async (req, res) => {
+    const { auditFile } = await import('../shared/audit/files');
+    const file = await auditFile(store.get(), `/audit/${req.params.file}`, String(req.query.hash || ''), (name) => readFile(new URL(`../assets/irs/2025/${name}.pdf`, import.meta.url)));
+    res.type(file.type).setHeader('Content-Disposition', `${req.query.inline ? 'inline' : 'attachment'}; filename="${file.name}"`);
+    res.send(Buffer.from(file.bytes));
+  });
   app.post('/api/import/preview', (req, res) => {
     try { res.json(parseImport(importRequestSchema.parse(req.body))); }
     catch (error) { if (error instanceof z.ZodError) throw error; throw new HttpError(422, (error as Error).message); }
@@ -39,7 +59,7 @@ export function createApp(store: Store) {
     res.send(Buffer.from(bytes));
   });
   app.use('/api', (req, res) => {
-    const t = store.update((current) => Object.assign(current, command(current, req.path, req.method, req.body)));
+    const t = store.update((current) => command(current, req.path, req.method, req.body));
     res.json(workspace(t));
   });
   app.use(express.static(path.resolve('public')));

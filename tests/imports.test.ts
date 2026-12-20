@@ -24,7 +24,7 @@ describe('strict, automatic file normalization', () => {
     const result = parseImport({ provider: 'workday', name: 'w2.json', text: JSON.stringify([row]) });
     expect(result.w2s[0].wages).toBe(10000000); expect(result.w2s[0].reviewed).toBe(false);
   });
-  it.each(['', 'NaN', 'Infinity', '-100.00', '12.345', '1e4', '(100)', '—'])('rejects ambiguous monetary input %j', (value) => {
+  it.each(['', 'NaN', 'Infinity', '-100.00', '12.345', '1e4', '(100)', '—', '1,23', '1,,000', '$12,34.50'])('rejects ambiguous monetary input %j', (value) => {
     expect(() => parseMoney(value, 'basis')).toThrow();
   });
   it('parses quoted thousands and currency symbols without floating-point loss', () => {

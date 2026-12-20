@@ -6,6 +6,8 @@ import { assertRevision, HttpError, returnHash, revise, workspace } from '../../
 import { generatePdf } from '../../shared/pdf';
 import { encryptBackup, decryptBackup } from '../../shared/backup';
 import { readTemplate } from './templates';
+import { buildAuditPacket } from '../../shared/audit/packet';
+import { auditFile } from '../../shared/audit/files';
 
 // This worker owns the current return in memory. No fetch, storage, or backend.
 let current = createReturn();
@@ -13,6 +15,14 @@ let queue: Promise<void> = Promise.resolve();
 async function dispatch(path: string, method: string, body: unknown) {
   if (path === '/return' && method === 'GET') return workspace(current);
   if (path === '/import/preview' && method === 'POST') return parseImport(importRequestSchema.parse(body));
+  if (path === '/audit/packet' && method === 'POST') {
+    const input = z.object({ revision: z.number().int(), hash: z.string() }).parse(body);
+    assertRevision(current, input.revision);
+    if (returnHash(current) !== input.hash) throw new HttpError(409, 'The return changed. Reopen the current audit.');
+    const packet = await buildAuditPacket(current, readTemplate);
+    current.auditPacket = packet.audit;
+    return workspace(current);
+  }
   if (path === '/backup' && method === 'POST') {
     const input = z.object({ revision: z.number().int(), password: z.string() }).parse(body);
     assertRevision(current, input.revision);
@@ -29,6 +39,7 @@ async function dispatch(path: string, method: string, body: unknown) {
   }
   if (path.startsWith('/files/') && method === 'GET') {
     const url = new URL(path.slice('/files'.length), 'https://local.invalid');
+    if (url.pathname.startsWith('/audit/')) return auditFile(current, url.pathname, url.searchParams.get('hash'), readTemplate);
     if (url.pathname === '/export') return { bytes: new TextEncoder().encode(JSON.stringify(workspace(current), null, 2)), type: 'application/json', name: 'opentax-2025-draft.json' };
     const form = /^\/forms\/([a-z0-9-]+)\/pdf$/.exec(url.pathname)?.[1];
     if (!form) throw new HttpError(404, 'Unknown local file.');

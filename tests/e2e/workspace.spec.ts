@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { Workspace } from '../../shared/schema';
+import { reviewAudit } from '../helpers/browser-audit';
 
 const headers = { 'X-OpenTax-Request': '1' };
 test.beforeEach(async ({ request }) => {
@@ -53,6 +54,7 @@ test('previews, approves, simulates submission, and invalidates approval after e
   const pdf = await request.get(`/api/forms/all/pdf?hash=${state.hash}`);
   expect(pdf.headers()['content-type']).toContain('application/pdf');
   expect((await pdf.body()).subarray(0, 4).toString()).toBe('%PDF');
+  await reviewAudit(page);
   await page.getByRole('button', { name: 'Review & file', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Run local submission' })).toBeDisabled();
   await page.getByLabel('Reviewer’s full name').fill('Alex Morgan');

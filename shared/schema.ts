@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { auditPacketSchema, reviewResolutionSchema, type AuditReport } from './audit/types';
 
 // All monetary inputs are integer cents. IRS form lines are rounded to dollars.
 export const moneySchema = z.number().int().min(0).max(100_000_000_000);
@@ -58,22 +59,35 @@ export const documentSchema = z.object({
   kind: z.enum(['w2', 'sales']), importedAt: z.string(), digest: z.string(),
   rowCount: z.number().int(), recordIds: z.array(z.string()),
   originalRecords: z.array(z.union([w2Schema, saleSchema])).optional(),
+  importCoverage: z.object({
+    parserVersion: z.literal(2),
+    ignoredColumns: z.array(z.object({ name: z.string(), populatedRows: z.number().int(), taxRelevant: z.boolean() })),
+  }).optional(),
 });
 export type SourceDocument = z.infer<typeof documentSchema>;
 export const eventSchema = z.object({ id: z.string(), at: z.string(), action: z.string(), detail: z.string() });
 export const approvalSchema = z.object({
   id: z.string(), hash: z.string(), revision: z.number().int(), approvedAt: z.string(), reviewer: z.string(),
+  auditHash: z.string().optional(), pdfHash: z.string().optional(), auditorVersion: z.string().optional(),
 });
 export const receiptSchema = z.object({
   id: z.string(), hash: z.string(), submittedAt: z.string(), status: z.literal('simulated'),
   message: z.string(),
 });
+export const comparisonSchema = z.object({
+  source: z.string().trim().min(3).max(200), reviewer: z.string().trim().min(2).max(100),
+  taxYear: z.literal(2025), filingStatus: z.enum(['single', 'married_joint']),
+  lines: z.object({ '11a': z.number().int(), '15': z.number().int().nonnegative(), '24': z.number().int().nonnegative(), '33': z.number().int().nonnegative(), '35a': z.number().int().nonnegative(), '37': z.number().int().nonnegative() }).strict(),
+}).strict();
+export type ExternalComparison = z.infer<typeof comparisonSchema>;
 export const returnSchema = z.object({
   schemaVersion: z.literal(1), id: z.string(), revision: z.number().int().positive(),
   mode: z.enum(['demo', 'personal']), profile: profileSchema,
   w2s: z.array(w2Schema).max(100), sales: z.array(saleSchema).max(5000),
   documents: z.array(documentSchema), approval: approvalSchema.nullable(),
   receipt: receiptSchema.nullable(), events: z.array(eventSchema),
+  auditPacket: auditPacketSchema.optional(), auditResolutions: z.array(reviewResolutionSchema).optional(),
+  comparison: comparisonSchema.optional(),
 });
 export type TaxReturn = z.infer<typeof returnSchema>;
 export type Issue = { id: string; severity: 'blocker' | 'info'; title: string; detail: string; target: 'profile' | 'imports' | 'equity' };
@@ -88,7 +102,7 @@ export type Calculation = {
   marginalRate: number; effectiveRate: number; basisAdjustments: number;
   capitalLossCarryforward: number; issues: Issue[]; forms: DraftForm[];
 };
-export type Workspace = { taxReturn: TaxReturn; calculation: Calculation; hash: string };
+export type Workspace = { taxReturn: TaxReturn; calculation: Calculation; hash: string; auditReport: AuditReport };
 
 export const PROVIDERS: { id: Provider; name: string; category: 'Payroll' | 'Brokerage' | 'Other'; letter: string; color: string }[] = [
   { id: 'adp', name: 'ADP', category: 'Payroll', letter: 'adp', color: '#ce3036' },

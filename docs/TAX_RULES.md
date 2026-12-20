@@ -1,6 +1,6 @@
 # 2025 federal rules and verification
 
-Engine version: `2025.1`. Calculations are pure functions in `shared/tax.ts`. This document describes the implemented subset, not all federal tax law.
+Engine version: `2025.2`. Calculations are pure functions in `shared/tax.ts`. This document describes the implemented subset, not all federal tax law.
 
 ## Primary sources
 
@@ -51,6 +51,7 @@ Capital gains stack above ordinary taxable income. Special 25%/28% assets, AMT, 
 - Medicare withholding reconciliation follows Form 8959: combined W-2 box 6 less 1.45% of combined box 5, floored at zero. The result is credited on Form 1040 line 25c rather than counted as W-2 box 2 withholding.
 - NIIT: **3.8%** of the smaller of positive net investment gain or MAGI exceeding **$200,000 single / $250,000 joint**. Within this subset MAGI equals AGI, and no additional investment-expense deductions apply.
 - Excess Social Security withholding: the 2025 employee maximum is **$10,918.20 per person**. Taxpayer and spouse are computed separately. Credit applies to excess across different employers. A single W-2 above the maximum blocks approval for employer correction. Employer names are used for grouping; this MVP does not collect EINs.
+- Form selection is independent of positive tax: the Form 8959 instructions require filing when any single W-2 box 5 exceeds $200,000 or combined Medicare wages exceed the filing-status threshold, even if tax is zero after rounding. Form 8960 instructions require attaching the form when MAGI exceeds the applicable threshold, even with zero NIIT. Version `2025.2` corrects the earlier positive-tax-only selection logic.
 
 ## Rounding and provenance
 

@@ -12,15 +12,19 @@
     "start": "tsx server/index.ts",
     "test": "vitest run",
     "check": "tsc --noEmit",
+    "verify:irs": "tsx scripts/extract-irs-table.ts assets/irs/2025/i1040gi.pdf --check",
+    "audit": "tsx scripts/audit-return.ts",
     "test:e2e": "playwright test",
     "test:browser": "playwright test --config playwright.browser.config.ts"
   },
   "dependencies": {
     "@noble/hashes": "^2.5.0",
     "express": "^5.1.0",
+    "fflate": "^0.8.4",
     "lucide-react": "^0.468.0",
     "papaparse": "^5.5.3",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "zod": "^4.6.7"
@@ -34,7 +38,6 @@
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.4.1",
     "concurrently": "^9.1.2",
-    "pdfjs-dist": "^6.5.438",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",

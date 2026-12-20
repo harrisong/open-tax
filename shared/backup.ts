@@ -23,7 +23,12 @@ async function key(password: string, salt: Uint8Array<ArrayBuffer>) {
 }
 export async function encryptBackup(t: TaxReturn, password: string) {
   if (password.length < 12 || password.length > 1024) throw new Error('Use a backup password between 12 and 1,024 characters.');
-  const bytes = new TextEncoder().encode(JSON.stringify(returnSchema.parse(t)));
+  const payload = returnSchema.parse(t);
+  // PDF read-back is a regenerable cache (potentially thousands of checks).
+  // Restores always invalidate it; keep source records and review history,
+  // without letting this cache prevent otherwise valid returns being backed up.
+  delete payload.auditPacket;
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
   if (bytes.length > 20_000_000) throw new Error('This backup exceeds the 20 MB plaintext limit.');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));

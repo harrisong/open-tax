@@ -32,8 +32,8 @@ const aliasLookup = new Map(Object.entries(aliases).flatMap(([key, values]) => v
 export function parseMoney(value: unknown, field: string, optional = false) {
   const text = String(value ?? '').trim();
   if (optional && !text) return 0;
+  if (!/^\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) throw new Error(`${field}: enter a nonnegative USD amount with a decimal point and at most two decimal places. Commas must be three-digit thousands separators; use 0 for zero.`);
   const clean = text.replace(/^\$/, '').replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(clean)) throw new Error(`${field}: enter a nonnegative dollar amount with at most two decimal places; use 0 for zero.`);
   const [whole, fractional = ''] = clean.split('.');
   return Number(whole) * 100 + Number(fractional.padEnd(2, '0'));
 }
@@ -74,6 +74,23 @@ export function parseImport(input: ImportRequest) {
     return result;
   });
   const kind = 'employer' in mapped[0] ? 'w2' as const : 'sales' as const;
+  const used = new Set(kind === 'w2' ? ['taxYear', 'employer', 'owner', 'wages', 'federalWithholding', 'socialSecurityWages', 'socialSecurityWithholding', 'medicareWages', 'medicareWithholding'] : ['taxYear', 'description', 'acquired', 'sold', 'proceeds', 'reportedBasis', 'compensationBasis', 'washSale', 'basisReported', 'equityType', 'basisNote']);
+  const ignored = new Map<string, { name: string; populatedRows: number; taxRelevant: boolean }>();
+  for (const row of rows) for (const [name, value] of Object.entries(row)) {
+    const normalized = normalize(name), key = aliasLookup.get(normalized);
+    if (key && used.has(key)) continue;
+    const text = String(value ?? '').trim();
+    const item = ignored.get(name) || { name, populatedRows: 0, taxRelevant: false };
+    if (text) {
+      item.populatedRows++;
+      // Positive unsupported income/withholding is an error. Ambiguous fields
+      // (including W-2 box 12 codes and supplemental basis) require human review;
+      // their values may already be reflected in mapped wage/basis amounts.
+      const taxColumn = /interest|dividend|withhold|federaltax|taxwithheld|capitalgaindistribution|foreign|hsa|box12w|3921/.test(normalized);
+      if (taxColumn && !/^\$?0(?:\.0+)?$/.test(text)) item.taxRelevant = true;
+    }
+    ignored.set(name, item);
+  }
   const w2s: W2[] = [], sales: Sale[] = [];
   const occurrences = new Map<string, number>();
   mapped.forEach((row, i) => {
@@ -104,5 +121,5 @@ export function parseImport(input: ImportRequest) {
     }
   });
   if (w2s.length > 100) throw new Error('Import at most 100 W-2 records.');
-  return { kind, w2s, sales, rowCount: rows.length, digest: digest(`${input.provider}\n${input.text.replace(/\r\n/g, '\n').trim()}`) };
+  return { kind, w2s, sales, rowCount: rows.length, digest: digest(`${input.provider}\n${input.text.replace(/\r\n/g, '\n').trim()}`), importCoverage: { parserVersion: 2 as const, ignoredColumns: [...ignored.values()] } };
 }

@@ -13,3 +13,7 @@ Downloaded from `https://www.irs.gov/pub/irs-prior/` on 2026-12-13. These are IR
 | `f1040s3.pdf` | [f1040s3--2025.pdf](https://www.irs.gov/pub/irs-prior/f1040s3--2025.pdf) | `008cfd3fe3ebd0860452069b90fd0a3d53dda6dd8a5d870278370aa899a63f82` |
 
 The backend and browser worker verify the actual template bytes against `shared/templates.ts` at startup. That combined fingerprint is included in every return approval hash. The browser embeds the templates in its worker and never downloads them at runtime. `shared/pdf.ts` maps AcroForm fields, removes XFA, fills and flattens supported lines, and watermarks all pages. Readable companion lines originate in `shared/tax.ts`.
+
+## Pinned calculation reference
+
+`i1040gi.pdf` is the official [2025 Form 1040 instructions](https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf), downloaded on 2026-12-20. Its SHA-256 is recorded in `shared/audit/irs-tax-table-2025.json` and exposed in each audit report. `npm run verify:irs` re-extracts the 2,062 tax-table rows from pp. 68–79 and verifies the committed data against this exact PDF. Page 38 supplies the capital-gain worksheet; page 80 supplies the high-income tax computation worksheet. The full instructions PDF is a source/reference artifact, not an extra runtime browser download.

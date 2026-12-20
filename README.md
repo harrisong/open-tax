@@ -54,8 +54,9 @@ The first launch creates an empty personal workspace. Click **Explore demo** to 
 3. **Equity workspace:** inspect every sale, its holding period, cost basis, and wash-sale adjustment. For RSUs/ESPPs, document the compensation basis already included in W-2 income and missing from the brokerage basis.
 4. **Tax profile:** select single/joint filing and confirm the supported tax scope.
 5. **Your tax forms:** inspect the line-by-line explanation and the **IRS PDF preview**. Download one PDF or the complete draft packet.
-6. **Review & file:** enter a reviewer name, explicitly approve the displayed revision, and run the **local submission simulator**.
-7. Change any return data. Approval and the current simulated receipt are invalidated; the activity trail records the change.
+6. **Independent audit:** inspect the separately calculated IRS checks and automatic read-back of the generated PDF. Correct errors, document human-review evidence, and optionally compare key values with another preparer. Download the exact PDF and audit evidence together in the reviewer bundle.
+7. **Review & file:** enter a reviewer name, explicitly approve the displayed return/audit/PDF fingerprints, and run the **local submission simulator**. Approval is disabled until the audit and human-review requirements are met.
+8. Change any return data. Prior audit evidence, approval and the current simulated receipt are invalidated; the activity trail records the change.
 
 ## Implemented
 
@@ -70,6 +71,7 @@ The first launch creates an empty personal workspace. Click **Explore demo** to 
 | Additional taxes | Additional Medicare Tax, NIIT, multiple-employer excess Social Security credit |
 | Forms | Official 2025 Form 1040, Schedule D, Form 8949, Form 8959, Form 8960, Schedules 2 and 3, as applicable |
 | Review | Explicit per-record review, scope checks, typed human approval, shared revision/hash enforcement in the worker or server |
+| Independent audit | IRS-published tax-table data, separate worksheet calculation, source/duplicate/coverage checks, actual PDF field-position read-back, documented findings, optional preparer comparison and reviewer ZIP |
 | Submission | Idempotent local simulator; live endpoint returns HTTP 501 |
 | Browser edition | One-click static app, in-memory private sessions, offline/PWA support, AES-256-GCM password-encrypted backups |
 | Local backend storage | Atomic local JSON persistence, owner-only file permissions, source fingerprints, activity trail, JSON export |
@@ -93,6 +95,8 @@ Amounts outside the supported scope are **not** included in the estimate. Stock 
 PDFs are **watermarked review drafts**. They omit identity/address/signature fields and are not filing-ready returns. Human approval in this app is not an IRS e-file signature or Form 8879 authorization.
 
 See [tax rules and sources](docs/TAX_RULES.md) for exact thresholds and rounding choices.
+
+See [the independent auditor](docs/AUDITOR.md) for its evidence, rules, human-review workflow and explicit coverage limits. Its passed-check count is not a correctness probability, CPA opinion, or filing certification. Every report still marks this MVP **not filing-ready**.
 
 ## Import formats
 
@@ -146,6 +150,7 @@ For covered securities, basis correction is represented as a negative Form 8949 
 
 ```bash
 npm test
+npm run verify:irs
 npm run build
 npx playwright install chromium
 npm run test:e2e
@@ -155,7 +160,7 @@ npm run test:browser
 
 Tests include independently transcribed IRS tax-table fixtures, capital-gain netting, RSU basis, Medicare/NIIT/SS calculations, date/rounding boundaries, malformed imports, atomic persistence, stale revisions, approval invalidation, PDF text/field population and pagination, and desktop/mobile browser workflows. Backend UI tests use their own directory at `/tmp/opencode/opentax-e2e` and port 4399.
 
-The browser-only tests run against **static files, with no API server**, on port 4400. They verify zero HTTP requests during private imports, review, PDF generation and backup encryption; no persisted tax data in browser stores or caches; CSP connection blocking; independent tabs; wrong-password rejection; and offline reload/restore/PDF generation.
+The browser-only tests run against **static files, with no API server**, on port 4400. They verify zero HTTP requests during private imports, review, PDF generation, independent auditing and backup encryption; no persisted tax data in browser stores or caches; CSP connection blocking; independent tabs; wrong-password rejection; and offline reload/restore/PDF generation. Mutation tests verify that the auditor catches wrong calculations and incorrect PDF placements even when the producer's totals are internally consistent.
 
 ### Build and preview the static edition
 
@@ -177,6 +182,8 @@ shared/commands.ts   The same validated mutations for browser and backend
 shared/workflow.ts   Approval, revision and submission boundaries
 shared/pdf.ts        Official template mappings and draft PDF generation
 shared/backup.ts     Web Crypto encrypted backup format
+shared/audit/        Independent IRS reference engine, PDF reader, findings and reviewer exports
+scripts/            Reproducible extraction/verification of pinned IRS tax tables
 src/browser/        In-memory worker, embedded IRS templates and local RPC
 src/privacy.tsx     Backup/restore and offline/install controls
 build/              Static CSP, manifest and public-asset-only service worker
@@ -192,7 +199,7 @@ docs/               Tax sources and integration roadmap
 
 The next production milestone is source-provider authorization and an authorized e-file transmitter, followed by expanded tax-engine coverage. [The integration roadmap](docs/INTEGRATIONS.md) details those boundaries and acceptance criteria. Neither account connectivity nor tax-form availability should be inferred from the provider labels in this MVP.
 
-Contributions should include independent numerical fixtures for tax-rule changes. Increment `ENGINE_VERSION` whenever calculation semantics change so previous approvals cannot authorize a newly calculated return. Keep real taxpayer records out of fixtures, logs, and issues.
+Contributions should include independent numerical fixtures for tax-rule changes. Increment `ENGINE_VERSION` or `AUDITOR_VERSION` whenever the relevant calculation, PDF or audit semantics change so previous approvals cannot authorize a newly evaluated return. Keep real taxpayer records out of fixtures, logs, and issues.
 
 ## License
 

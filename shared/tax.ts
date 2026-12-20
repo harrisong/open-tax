@@ -1,6 +1,6 @@
 import type { Calculation, DraftForm, FormLine, Issue, Profile, Sale, TaxReturn } from './schema';
 
-export const ENGINE_VERSION = '2025.1';
+export const ENGINE_VERSION = '2025.2';
 export const RATES = [0.10, 0.12, 0.22, 0.24, 0.32, 0.35, 0.37];
 export const BRACKETS = {
   single: [11_925, 48_475, 103_350, 197_300, 250_525, 626_350, Infinity],
@@ -145,7 +145,10 @@ export function calculate(t: TaxReturn): Calculation {
     forms.push({ id: 'schedule-d', title: 'Schedule D', subtitle: 'Capital Gains and Losses', lines: dLines });
     forms.push({ id: '8949', title: 'Form 8949', subtitle: 'Sales and Other Dispositions of Capital Assets', lines: t.sales.map((s, i) => line(String(i + 1), `${s.description} · ${isLongTerm(s) ? 'long-term' : 'short-term'}`, saleNumbers(s).gain, `Proceeds ${saleNumbers(s).proceeds}; basis ${saleNumbers(s).basis}; adjustment ${saleNumbers(s).adjustment} ${saleNumbers(s).codes}`)) });
   }
-  if (additionalMedicare || additionalMedicareWithheld) forms.push({ id: '8959', title: 'Form 8959', subtitle: 'Additional Medicare Tax', lines: [
+  // i8959 "Who Must File": a single W-2 over $200k OR combined wages over
+  // the status threshold requires the form even when the tax rounds to zero.
+  const needs8959 = additionalMedicare > 0 || additionalMedicareWithheld > 0 || t.w2s.some((w) => w.medicareWages > 20_000_000) || sum(t.w2s, (w) => w.medicareWages) > threshold * 100;
+  if (needs8959) forms.push({ id: '8959', title: 'Form 8959', subtitle: 'Additional Medicare Tax', lines: [
     line('1', 'Medicare wages and tips', medicareWages), line('4', 'Total Medicare wages', medicareWages),
     line('5', 'Filing-status threshold', threshold), line('6', 'Wages above threshold', Math.max(0, medicareWages - threshold)),
     line('7', 'Additional Medicare Tax on wages', additionalMedicare), line('18', 'Total Additional Medicare Tax', additionalMedicare),
@@ -153,7 +156,8 @@ export function calculate(t: TaxReturn): Calculation {
     line('21', 'Regular Medicare tax at 1.45%', Math.round(medicareWages * 145 / 10_000)),
     line('22', 'Additional Medicare Tax withheld', additionalMedicareWithheld), line('24', 'Total Additional Medicare Tax withholding', additionalMedicareWithheld),
   ] });
-  if (niit) forms.push({ id: '8960', title: 'Form 8960', subtitle: 'Net Investment Income Tax', lines: [
+  // i8960 "Who Must File" uses MAGI, not whether the final NIIT is positive.
+  if (agi > threshold) forms.push({ id: '8960', title: 'Form 8960', subtitle: 'Net Investment Income Tax', lines: [
     line('5a', 'Net gain from disposition of property', capitalIncome), line('5d', 'Net gain', capitalIncome),
     line('8', 'Total investment income', capitalIncome), line('11', 'Total deductions and modifications', 0), line('12', 'Net investment income', Math.max(0, netCapital)),
     line('13', 'Modified adjusted gross income', agi), line('14', 'Filing-status threshold', threshold),

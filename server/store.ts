@@ -21,7 +21,7 @@ export class Store {
     this.value = valid;
   }
   // Synchronous transactions cannot interleave within this single-user process.
-  update(fn: (next: TaxReturn) => void) {
-    const next = this.get(); fn(next); this.save(next); return this.get();
+  update(fn: (next: TaxReturn) => TaxReturn | void) {
+    const next = this.get(); const replacement = fn(next); this.save(replacement ?? next); return this.get();
   }
 }

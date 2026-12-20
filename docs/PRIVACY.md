@@ -19,6 +19,8 @@ The application never sends imported file bytes, filenames, taxpayer names, calc
 
 Calculations, import validation, record edits, PDF creation, approval checks and simulated submission use the same shared modules as the local Node version. The IRS templates are embedded in the worker, byte-checked against the reviewed template fingerprint, and require no runtime download.
 
+The independent auditor also runs locally: its IRS tax-table data, separate calculation and PDF.js read-back parser are embedded in the worker. Review notes and optional comparison figures are part of the private workspace. Exported reviewer ZIPs/HTML/JSON/PDFs contain unencrypted tax information; use encrypted backups for private persistence. Auditing never invokes a cloud AI model or sends the return to another tax-software provider.
+
 ## Enforced connection boundary
 
 The built HTML declares a Content Security Policy containing `connect-src 'none'`. The calculation worker is a Blob worker so it inherits that policy. Fetch, XMLHttpRequest, WebSocket, EventSource and beacon-style connections are blocked from both contexts. The app has no upload form; `form-action 'none'` also blocks ordinary form submissions.
@@ -50,11 +52,11 @@ PDFs and explicitly labeled **Export JSON (unencrypted)** files are ordinary rea
 - Key derivation: **PBKDF2-SHA256**, **600,000 iterations**, non-extractable derived key.
 - Fresh cryptographically random **16-byte salt** and **12-byte IV** for each save.
 - Authenticated additional data: `OpenTax encrypted backup v1`.
-- Payload: validated return model, including original normalized records and activity history; calculated lines are regenerated when reopened.
+- Payload: validated return model, including original normalized records and activity history. Calculated lines and the potentially large PDF read-back cache are regenerated when reopened; that cache is not included in encrypted backups.
 - Cleartext envelope: only format/version/algorithm/KDF parameters and Base64 salt, IV and authenticated ciphertext. No taxpayer names or return metadata appear outside the ciphertext.
 - Envelope version, algorithms, iteration count and parameter lengths are validated. Wrong passwords and modified ciphertext fail without replacing the current return.
 - Import limit: 30 MB encrypted file, 20 MB decrypted payload.
-- Restores always increment the revision and invalidate old approval and the current simulated receipt. Prior approval cannot authorize changed calculation rules.
+- Restores always increment the revision and invalidate old PDF audits, review resolutions, comparison values, approval and the current simulated receipt. Prior approval cannot authorize changed calculation rules.
 
 JavaScript strings and the currently displayed return necessarily exist in process memory while the app is running. The application is not a secure-memory vault; backup encryption protects the downloaded file.
 

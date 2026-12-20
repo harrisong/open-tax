@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { reviewAudit } from '../helpers/browser-audit';
 
 const sentinel = 'PRIVATE-TAX-EMPLOYER-93f69a';
 const password = 'my private browser backup passphrase';
@@ -57,6 +58,7 @@ test('private files, approvals, PDFs and backups work without transmitting tax d
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download draft PDFs' }).click();
   expect((await readFile((await (await download).path())!)).subarray(0, 4).toString()).toBe('%PDF');
+  await reviewAudit(page);
   await page.getByRole('button', { name: 'Review & file', exact: true }).click();
   await page.getByLabel('Reviewer’s full name').fill('Private Test Taxpayer');
   await page.getByRole('checkbox', { name: /I have previewed/ }).check();

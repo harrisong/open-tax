@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { profileSchema, saleSchema, w2Schema, returnSchema, type TaxReturn } from './schema';
+import { comparisonSchema, profileSchema, saleSchema, w2Schema, returnSchema, type TaxReturn } from './schema';
 import { createReturn } from './demo';
 import { importRequestSchema, parseImport } from './imports';
-import { approve, assertRevision, HttpError, revise, simulateSubmission } from './workflow';
+import { approve, assertRevision, audit, HttpError, revise, simulateSubmission, workspace } from './workflow';
+import { reviewResolutionSchema } from './audit/types';
 
 const revisionSchema = z.number().int().positive();
 
@@ -33,7 +34,7 @@ export function command(current: TaxReturn, path: string, method: string, input:
     if (records.some((r) => existing.has(r.id))) throw new HttpError(409, 'This file overlaps records already imported. Remove the earlier document before replacing it.');
     if (t.w2s.length + imported.w2s.length > 100 || t.sales.length + imported.sales.length > 5000) throw new HttpError(422, 'Workspace limit: 100 W-2s and 5,000 sales.');
     t.w2s.push(...imported.w2s); t.sales.push(...imported.sales);
-    t.documents.push({ id: crypto.randomUUID(), name: body.name, provider: body.provider, kind: imported.kind, digest: imported.digest, rowCount: imported.rowCount, recordIds: records.map((r) => r.id), originalRecords: structuredClone(records), importedAt: new Date().toISOString() });
+    t.documents.push({ id: crypto.randomUUID(), name: body.name, provider: body.provider, kind: imported.kind, digest: imported.digest, rowCount: imported.rowCount, recordIds: records.map((r) => r.id), originalRecords: structuredClone(records), importCoverage: imported.importCoverage, importedAt: new Date().toISOString() });
     revise(t, 'Document imported', `${body.name}: ${imported.rowCount} validated record(s).`);
   } else if (/^\/documents\/[^/]+$/.test(path) && method === 'DELETE') {
     const { revision } = z.object({ revision: revisionSchema }).parse(input);
@@ -56,9 +57,23 @@ export function command(current: TaxReturn, path: string, method: string, input:
     const i = t.sales.findIndex((s) => s.id === path.slice('/sales/'.length));
     if (i < 0 || sale.id !== t.sales[i].id || sale.provider !== t.sales[i].provider) throw new HttpError(404, 'Sale not found or source identity changed.');
     t.sales[i] = sale; revise(t, 'Stock sale reviewed', `${sale.description}; additional compensation basis $${(sale.compensationBasis / 100).toFixed(2)}.`);
+  } else if (path === '/audit/resolve' && method === 'POST') {
+    const body = z.object({ revision: revisionSchema, hash: z.string(), resolution: reviewResolutionSchema.omit({ at: true }) }).parse(input);
+    assertRevision(t, body.revision);
+    const report = workspace(t).auditReport;
+    const finding = report.checks.find((c) => c.id === body.resolution.checkId);
+    if (report.inputHash !== body.hash || !finding || finding.status !== 'review' || finding.fingerprint !== body.resolution.fingerprint) throw new HttpError(409, 'This review item changed, or cannot be waived. Reopen the current audit.');
+    t.auditResolutions = [...(t.auditResolutions || []).filter((r) => r.checkId !== finding.id), { ...body.resolution, at: new Date().toISOString() }];
+    t.approval = null; t.receipt = null;
+    audit(t, 'Audit finding reviewed', `${body.resolution.reviewer}: ${finding.title}. ${body.resolution.note}`);
+  } else if (path === '/audit/comparison' && method === 'POST') {
+    const body = z.object({ revision: revisionSchema, comparison: comparisonSchema.nullable() }).parse(input);
+    assertRevision(t, body.revision);
+    t.comparison = body.comparison || undefined; t.approval = null; t.receipt = null;
+    audit(t, 'Independent comparison updated', body.comparison?.source || 'Comparison removed.');
   } else if (path === '/approve' && method === 'POST') {
-    const body = z.object({ revision: revisionSchema, hash: z.string().length(64), reviewer: z.string().trim().min(2).max(100), confirmed: z.literal(true) }).parse(input);
-    assertRevision(t, body.revision); approve(t, body.hash, body.reviewer);
+    const body = z.object({ revision: revisionSchema, hash: z.string().length(64), auditHash: z.string().length(64), reviewer: z.string().trim().min(2).max(100), confirmed: z.literal(true) }).parse(input);
+    assertRevision(t, body.revision); approve(t, body.hash, body.reviewer, body.auditHash);
   } else if (path === '/submit' && method === 'POST') {
     const body = z.object({ revision: revisionSchema, hash: z.string().length(64), mode: z.enum(['sandbox', 'live']) }).parse(input);
     assertRevision(t, body.revision); simulateSubmission(t, body.hash, body.mode);

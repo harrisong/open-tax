@@ -101,6 +101,9 @@ export async function generatePdf(t: TaxReturn, formId: string | undefined, read
   if (!forms.length) throw new HttpError(404, 'This form is not required by the current draft.');
   const output = await PDFDocument.create();
   output.setTitle(`OpenTax 2025 - ${formId ?? 'federal return'} - DRAFT`);
+  // Identical return revisions produce identical bytes, including after restart.
+  output.setCreationDate(new Date('2025-12-31T00:00:00.000Z'));
+  output.setModificationDate(new Date('2025-12-31T00:00:00.000Z'));
   output.setSubject(`Revision ${t.revision}; SHA-256 ${returnHash(t)}; not a filing-ready return`);
   for (const spec of forms) {
     const pdf = spec.id === '8949' ? await salesForm(t, readTemplate) : await basicForm(t, spec, readTemplate);
